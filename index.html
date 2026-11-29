@@ -112,6 +112,9 @@
   .map-legend { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); flex-wrap: wrap; }
   .ramp { width: 110px; height: 8px; border-radius: 4px; background: linear-gradient(90deg,#0d366b,#1c5cab,#2a78d6,#5598e7,#9ec5f4,#cde2fb); }
   #map { height: 560px; background: #0b0e14; }
+  /* fallback basemap (OSM standard, light) darkened to sit in the theme */
+  #map.osm-dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4); }
+  @media (max-width: 640px) { #map { height: 420px; } }
   .leaflet-container { font: 12px var(--sans); }
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface-2); color: var(--ink); box-shadow: 0 8px 24px rgba(0,0,0,.5); }
   .leaflet-popup-content { margin: 10px 14px; }
@@ -196,6 +199,38 @@
     border-radius: 0 11px 11px 0; padding: 11px 14px; font-size: 13.5px; color: var(--ink-2);
   }
   .callout b { color: var(--ink); }
+  .winctl select:focus-visible, .rangectl select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .rangectl { margin-left: auto; font-size: 12.5px; color: var(--ink-muted); display: flex; align-items: center; gap: 6px; }
+  .rangectl select {
+    background: var(--surface); color: var(--ink); border: 1px solid var(--hairline);
+    border-radius: 8px; padding: 4px 8px; font: 12.5px var(--sans);
+  }
+
+  /* ---------- crowd level pills (relative to the club's own peak) ---------- */
+  .lvl { display: inline-block; font-size: 10.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase;
+         border-radius: 999px; padding: 1px 7px; border: 1px solid; white-space: nowrap; }
+  .lvl.quiet    { color: #6fd36f; border-color: rgba(12,163,12,.5);  background: rgba(12,163,12,.12); }
+  .lvl.moderate { color: #7fc4f2; border-color: rgba(57,135,229,.5); background: rgba(57,135,229,.12); }
+  .lvl.busy     { color: #f2b05c; border-color: rgba(250,178,25,.45); background: rgba(250,178,25,.10); }
+  .lvl.packed   { color: #ef8b5c; border-color: rgba(217,89,38,.55); background: rgba(217,89,38,.14); }
+
+  /* ---------- top picks ---------- */
+  .toplist { margin-top: 14px; display: grid; gap: 6px; }
+  .tp { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: 10px; align-items: center;
+        background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; }
+  .tp .rk { color: var(--ink-muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .tp .when { font-weight: 650; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tp .when small { font-weight: 400; color: var(--ink-muted); margin-left: 6px; }
+  .tp .how { color: var(--ink-2); font-size: 12.5px; white-space: nowrap; display: flex; gap: 8px; align-items: center; }
+  .tp.avoid { border-color: rgba(217,89,38,.35); }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin: -2px 0 12px; }
+  .preset { font: 12px var(--sans); cursor: pointer; background: var(--surface-2); color: var(--ink-2);
+            border: 1px solid var(--hairline); border-radius: 999px; padding: 4px 11px; }
+  .preset:hover { color: var(--ink); border-color: rgba(255,255,255,.2); }
+  .preset.on { color: var(--ink); border-color: rgba(57,135,229,.6); background: rgba(57,135,229,.14); }
+  .sub-title { font-size: 12px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .06em; margin: 18px 0 4px; }
+  .legend-inline { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-muted); margin-top: 6px; }
+  .legend-inline i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
 
   /* ---------- small multiples ---------- */
   .smallmults { display: grid; grid-template-columns: repeat(auto-fit, minmax(152px, 1fr)); gap: 10px; }
@@ -325,6 +360,7 @@
     <div class="sec-head">
       <h2 id="cd-heading">Club detail</h2>
       <span class="hint" id="cd-hint"></span>
+      <label class="rangectl">Based on <select id="range-sel"></select></label>
     </div>
     <div class="club-card">
 
@@ -336,24 +372,35 @@
       </div>
 
       <div class="verdict" id="cd-verdict"></div>
+
+      <div style="margin-top:24px">
+        <p class="chart-title" id="cd-today-title">Today vs a typical day</p>
+        <div id="cd-today"></div>
+        <div class="legend-inline" id="cd-today-legend"></div>
+        <div class="callout" id="cd-today-note" style="display:none"></div>
+      </div>
+
       <div class="statgrid" id="cd-stats"></div>
       <div class="chips" id="cd-chips"></div>
 
       <div style="margin-top:28px">
         <div class="bt-head">
-          <p class="chart-title" style="margin:0">Your quietest slot each day
-            <span class="sub">— median headcount, Warsaw time</span></p>
+          <p class="chart-title" style="margin:0">Plan your session
+            <span class="sub">— lowest average crowd across the whole workout, 30-min steps, Warsaw time</span></p>
           <label class="winctl">I can train between
-            <select id="win-from"></select> and <select id="win-to"></select>
+            <select id="win-from"></select> and <select id="win-to"></select> for <select id="win-len"></select>
           </label>
         </div>
+        <div class="presets" id="win-presets"></div>
         <div class="besttimes" id="cd-best"></div>
         <div class="callout" id="cd-next"></div>
+        <div class="sub-title">Best starts this week</div>
+        <div class="toplist" id="cd-top"></div>
       </div>
 
       <div class="club-grid">
         <div>
-          <p class="chart-title">Typical occupancy by weekday &amp; hour <span class="sub">(median headcount, Warsaw time)</span></p>
+          <p class="chart-title">Typical occupancy by weekday &amp; hour <span class="sub">(median headcount, Warsaw time · <span id="cd-range-lbl"></span>)</span></p>
           <div class="heat" id="cd-heat"></div>
           <div class="heat-legend"><span>quiet</span><div class="ramp" style="width:90px"></div><span>busy</span><span style="margin-left:10px">▢ no data yet</span></div>
         </div>
@@ -380,7 +427,7 @@
       <div class="charts-2" style="margin-top:28px">
         <div>
           <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
-            <p class="chart-title" style="margin:0">Day by day <span class="sub">— is it getting busier?</span></p>
+            <p class="chart-title" style="margin:0">Day by day <span class="sub">— is it getting busier? (whole history)</span></p>
             <button class="tbl-toggle" type="button" data-target="cd-daily-tbl">show numbers</button>
           </div>
           <div id="cd-daily"></div>
@@ -407,7 +454,7 @@
         <div class="map-legend"><span>quiet</span><div class="ramp"></div><span id="legend-max">busy</span></div>
       </div>
       <div id="map"></div>
-      <div class="approx-note">Marker positions are approximate (placed by city/district). Edit <code>clubs-geo.json</code> to refine.</div>
+      <div class="approx-note">Marker positions are approximate (placed by city/district). Edit <code>clubs-geo.json</code> to refine. Basemap needs no API key.</div>
     </div>
   </section>
 
@@ -504,8 +551,17 @@ const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const DOW_LONG = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 // "quietest" picks are restricted to the hours you'd actually train in — otherwise a
 // 24 h club always answers 04:00. User-adjustable; the heatmap still shows all 24 hours.
+// `to` is exclusive and may be 24: a session has to fit entirely inside [from, to).
 const ACTIVE_DEFAULT = { from: 6, to: 23 };
 const WINDOW_KEY = 'wf.window';
+const LEN_KEY = 'wf.sessionLen', LEN_DEFAULT = 90, LENS = [30, 60, 90, 120];
+// Which slice of history the club analysis uses. Crowds drift a lot with the season
+// (Wołoska weekday evenings: ~134 in August → ~174 in November), so a recent window
+// describes "now" far better than pooling the summer in. 0 = all data.
+const RANGE_KEY = 'wf.range', RANGE_DEFAULT = 42;
+const RANGES = [[28, 'last 4 weeks'], [42, 'last 6 weeks'], [91, 'last 3 months'], [0, 'all data']];
+const PRESETS = [['Early', 5, 9], ['Daytime', 9, 16], ['After work', 16, 22], ['Late', 20, 24], ['Any time', 0, 24]];
+const SLOT_MIN_N = 3;                 // samples a 30-min slot needs before it's trusted
 // "my club" — persisted in localStorage; this is only the fallback for a fresh browser.
 const DEFAULT_HOME_CLUB = 93;         // Warszawa, Wołoska 16
 const HOME_KEY = 'wf.homeClub';
@@ -542,6 +598,34 @@ function parseCSV(text) {
   return rows;
 }
 
+/* ================= Polish public holidays ================= */
+// Holidays behave nothing like the weekday they land on (11 Nov 2026, a Wednesday, ran at
+// about half a normal Wednesday at Wołoska), so they're kept out of every "typical" figure.
+// Christmas Eve → New Year is treated the same way: half the city is away.
+function easter(y) {                  // anonymous Gregorian computus
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4,
+        f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30,
+        i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+        mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+  return Date.UTC(y, mo - 1, da);
+}
+const HOLIDAYS = new Map();           // dateKey -> name
+(function buildHolidays() {
+  const key = ms => new Date(ms).toISOString().slice(0, 10);
+  const y0 = 2026, y1 = new Date().getUTCFullYear() + 1;
+  for (let y = y0; y <= y1; y++) {
+    const fixed = [['01-01', 'New Year'], ['01-06', 'Epiphany'], ['05-01', 'Labour Day'], ['05-03', 'Constitution Day'],
+                   ['08-15', 'Assumption'], ['11-01', "All Saints'"], ['11-11', 'Independence Day'],
+                   ['12-24', 'Christmas Eve'], ['12-25', 'Christmas'], ['12-26', 'Christmas'],
+                   ['12-27', 'Christmas week'], ['12-28', 'Christmas week'], ['12-29', 'Christmas week'],
+                   ['12-30', 'Christmas week'], ['12-31', "New Year's Eve"]];
+    for (const [md, name] of fixed) HOLIDAYS.set(`${y}-${md}`, name);
+    const e = easter(y);
+    HOLIDAYS.set(key(e), 'Easter'); HOLIDAYS.set(key(e + 864e5), 'Easter Monday');
+    HOLIDAYS.set(key(e + 49 * 864e5), 'Pentecost'); HOLIDAYS.set(key(e + 60 * 864e5), 'Corpus Christi');
+  }
+})();
+
 /* ================= Warsaw time (DST-safe via Intl) ================= */
 const warsawFmt = new Intl.DateTimeFormat('en-US', { timeZone:'Europe/Warsaw', weekday:'short', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', hour12:false, minute:'2-digit' });
 const tsCache = new Map();            // ts string -> {ms, dow, hour, dateKey, hhmm}
@@ -551,11 +635,14 @@ function tsInfo(ts) {
   const ms = Date.parse(ts);
   const parts = {};
   for (const p of warsawFmt.formatToParts(ms)) parts[p.type] = p.value;
+  const hour = +parts.hour % 24, min = +parts.minute;
+  const dateKey = `${parts.year}-${parts.month}-${parts.day}`;
   v = { ms,
         dow: DOW.indexOf(parts.weekday.slice(0,3)),
-        hour: +parts.hour % 24,
-        dateKey: `${parts.year}-${parts.month}-${parts.day}`,
-        hhmm: `${parts.hour}:${parts.minute}` };
+        hour, min,
+        slot: hour * 2 + (min >= 30 ? 1 : 0),          // 30-min slot of the day, 0..47
+        dateKey, hol: HOLIDAYS.has(dateKey),
+        hhmm: `${String(hour).padStart(2, '0')}:${parts.minute}` };
   tsCache.set(ts, v);
   return v;
 }
@@ -607,7 +694,8 @@ async function loadData() {
       if (!club) continue;
       const info = tsInfo(r[0]), n = +r[2];
       rows.push({ club: club.id, n, ...info });
-      club.samples.push({ ms: info.ms, n, dow: info.dow, hour: info.hour, dateKey: info.dateKey });
+      club.samples.push({ ms: info.ms, n, dow: info.dow, hour: info.hour, min: info.min, slot: info.slot,
+                          dateKey: info.dateKey, hol: info.hol });
     }
   }
   if (!rows.length) throw new Error('no sample rows');
@@ -689,12 +777,35 @@ function renderKPIs() {
 
 /* ================= map ================= */
 let map, markerByClub = new Map();
+
+// Basemap. CARTO's dark_all used to be free and keyless but now answers browser requests
+// with "API KEY REQUIRED" placeholder tiles. Esri's Dark Gray Canvas is keyless and matches
+// the theme; if it ever fails to load, fall back to standard OSM tiles darkened with a CSS
+// filter (see #map.osm-dark), so the map never silently goes blank again.
+function addBasemap() {
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+  const esriAttr = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> — Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  const base = L.tileLayer(ESRI + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: esriAttr, maxZoom: 16 });
+  // place names in their own pane: above the base tiles, below the club markers, click-through
+  const lp = map.createPane('labels');
+  lp.style.zIndex = 350; lp.style.pointerEvents = 'none';
+  const labels = L.tileLayer(ESRI + 'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, pane: 'labels' });
+  let loaded = 0, failed = 0, switched = false;
+  const toOSM = () => {
+    if (switched) return; switched = true;
+    map.removeLayer(base); map.removeLayer(labels);
+    document.getElementById('map').classList.add('osm-dark');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19,
+    }).addTo(map);
+  };
+  base.on('tileload', () => { loaded++; });
+  base.on('tileerror', () => { if (++failed >= 4 && loaded === 0) toOSM(); });
+  base.addTo(map); labels.addTo(map);
+}
 function renderMap() {
-  map = L.map('map', { scrollWheelZoom: true, zoomSnap: .5 }).setView([52.1, 19.3], 6.5);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    subdomains: 'abcd', maxZoom: 19,
-  }).addTo(map);
+  map = L.map('map', { scrollWheelZoom: true, zoomSnap: .5, maxZoom: 16 }).setView([52.1, 19.3], 6.5);
+  addBasemap();
 
   const dl = document.getElementById('club-list');
   for (const c of state.clubs.values()) {
@@ -817,69 +928,114 @@ const statsCache = new Map();
 const hhmm = h => String(h).padStart(2, '0') + ':00';
 const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
 
+const iso = ms => new Date(ms).toISOString();
+const slotLbl = s => `${String(s >> 1).padStart(2, '0')}:${s & 1 ? '30' : '00'}`;   // 0..48 → "HH:MM"
+
+/* ---------- which slice of history to analyse ---------- */
+function getRange() {
+  try { const v = localStorage.getItem(RANGE_KEY); if (v !== null && RANGES.some(r => r[0] === +v)) return +v; } catch (e) { /* ignore */ }
+  return RANGE_DEFAULT;
+}
+function setRange(v) { try { localStorage.setItem(RANGE_KEY, String(v)); } catch (e) { /* ignore */ } }
+const rangeLabel = r => (RANGES.find(x => x[0] === r) || RANGES[1])[1];
+
 function clubStats(id) {
-  let st = statsCache.get(id);
+  const range = getRange(), ck = id + '|' + range;
+  let st = statsCache.get(ck);
   if (st) return st;
   const c = state.clubs.get(id);
+  const since = range ? state.latestMs - range * 864e5 : -Infinity;
+  const use = c.samples.filter(s => !s.hol && s.ms >= since);     // "typical" = recent, non-holiday
 
   const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => []));
+  const slotV = Array.from({ length: 7 }, () => Array.from({ length: 48 }, () => []));
   const hourV = Array.from({ length: 24 }, () => []);
-  const dowV  = Array.from({ length: 7 }, () => []);
-  const dayMap = new Map();
-  const all = [];
-  for (const s of c.samples) {
+  const all = [], wk = [], we = [];
+  for (const s of use) {
     cells[s.dow][s.hour].push(s.n);
+    slotV[s.dow][s.slot].push(s.n);
     hourV[s.hour].push(s.n);
-    dowV[s.dow].push(s.n);
     all.push(s.n);
-    let d = dayMap.get(s.dateKey);
-    if (!d) dayMap.set(s.dateKey, d = { key: s.dateKey, dow: s.dow, vals: [] });
-    d.vals.push(s.n);
+    (s.dow <= 4 ? wk : we).push(s.n);
   }
   const q = v => v.length ? { p25: quantile(v, .25), p50: median(v), p75: quantile(v, .75), n: v.length } : null;
   const gridQ = cells.map(r => r.map(q));
   const grid  = gridQ.map(r => r.map(x => x ? x.p50 : null));
   const hour  = hourV.map(q);
-  const dow   = dowV.map(q);
-  const days  = [...dayMap.values()].sort((a, b) => (a.key < b.key ? -1 : 1))
-                 .map(d => ({ key: d.key, dow: d.dow, med: median(d.vals), max: Math.max(...d.vals), n: d.vals.length }));
+  const slotQ = slotV.map(r => r.map(q));
+  // ~2 samples per half-hour per day ⇒ a slot median rests on a dozen-ish readings; a light
+  // ¼–½–¼ smoothing along the day stops one odd evening from deciding the pick.
+  const slotSm = slotQ.map(r => r.map((x, i) => {
+    if (!x || x.n < SLOT_MIN_N) return null;
+    let s = 2 * x.p50, w = 2;
+    for (const j of [i - 1, i + 1]) { const y = r[j]; if (y && y.n >= SLOT_MIN_N) { s += y.p50; w++; } }
+    return s / w;
+  }));
+  const slotsFlat = [];
+  slotSm.forEach((r, d) => r.forEach((v, s) => { if (v != null) slotsFlat.push({ d, s, v }); }));
+  const busiestSlot = slotsFlat.length ? slotsFlat.reduce((a, b) => (b.v > a.v ? b : a)) : null;
+  const peakRef = Math.max(1, busiestSlot ? busiestSlot.v : 1);
 
-  // only trust a weekday×hour cell once it has a few samples behind it
+  // whole-history day series (the "is it getting busier?" chart ignores the range on purpose)
+  const dayMap = new Map();
+  for (const s of c.samples) {
+    let d = dayMap.get(s.dateKey);
+    if (!d) dayMap.set(s.dateKey, d = { key: s.dateKey, dow: s.dow, hol: s.hol, vals: [] });
+    d.vals.push(s.n);
+  }
+  const days = [...dayMap.values()].sort((a, b) => (a.key < b.key ? -1 : 1))
+    .map(d => ({ key: d.key, dow: d.dow, hol: d.hol, med: median(d.vals), max: Math.max(...d.vals), n: d.vals.length }));
+
   const solid = [];
   for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) {
     const x = gridQ[d][h];
     if (x && x.n >= 3) solid.push({ d, h, ...x });
   }
-  const busiest = solid.length ? solid.reduce((a, b) => (b.p50 > a.p50 ? b : a)) : null;
-
-  const wk = [], we = [];
-  for (const s of c.samples) (s.dow <= 4 ? wk : we).push(s.n);
   const spreads = solid.map(x => x.p75 - x.p25);
 
+  // trend: daytime level (06–23 h, holidays out) of the last 4 weeks vs the 4 before it, and
+  // vs the first 4 weeks of collection. Equal-length windows ⇒ same weekday mix in each.
+  const ex = c.samples.filter(s => !s.hol && s.hour >= 6 && s.hour < 23);
+  const L = state.latestMs, W4 = 28 * 864e5;
+  const lvl = (a, b) => ex.filter(s => s.ms > a && s.ms <= b).map(s => s.n);
+  const ratio = (a, b) => (a.length > 300 && b.length > 300 && median(b) > 0) ? median(a) / median(b) - 1 : null;
+  const last4 = lvl(L - W4, L), prev4 = lvl(L - 2 * W4, L - W4);
+  const firstMs = ex.length ? ex[0].ms : L;
+  const first4 = lvl(firstMs - 1, firstMs + W4);
+
   st = {
-    id, grid, gridQ, hour, dow, days, busiest, solid,
+    id, range, grid, gridQ, hour, slotQ, slotSm, solid, busiestSlot, peakRef, days,
     med: median(all), p25: quantile(all, .25), p75: quantile(all, .75), p90: quantile(all, .9),
     max: all.length ? Math.max(...all) : 0,
     spread: spreads.length ? median(spreads) : null,
     weekdayMed: median(wk), weekendMed: median(we),
     total: all.length, all,
+    holDays: new Set(c.samples.filter(s => s.hol && s.ms >= since).map(s => s.dateKey)).size,
+    trend4: ratio(last4, prev4),
+    trendFirst: L - firstMs > 9 * 7 * 864e5 ? ratio(last4, first4) : null,
+    firstKey: ex.length ? ex[0].dateKey : null,
     enough: solid.length >= 40,
   };
-  statsCache.set(id, st);
+  statsCache.set(ck, st);
   return st;
 }
 
-// how does the newest reading compare with what this club normally does at this
-// weekday+hour? Falls back to the all-week hour profile when the exact cell is thin.
+// crowd level relative to the club's own busiest typical half-hour
+function level(v, st) { const r = v / st.peakRef; return r < .35 ? 'quiet' : r < .6 ? 'moderate' : r < .85 ? 'busy' : 'packed'; }
+const lvlPill = (v, st) => { const l = level(v, st); return `<span class="lvl ${l}">${l}</span>`; };
+const pctPeak = (v, st) => Math.round(100 * v / st.peakRef);
+
+// how does the newest reading compare with what this club normally does in this half-hour on
+// this weekday? Falls back to the weekday×hour cell, then the all-week hour, when data is thin.
 function nowVsTypical(c, st) {
   if (c.now == null) return null;
-  const t = tsInfo(new Date(state.latestMs).toISOString());
-  const cell = st.gridQ[t.dow][t.hour];
-  const ref = (cell && cell.n >= 3) ? cell : st.hour[t.hour];
+  const t = tsInfo(iso(state.latestMs));
+  const slot = st.slotQ[t.dow][t.slot], cell = st.gridQ[t.dow][t.hour];
+  const ref = (slot && slot.n >= SLOT_MIN_N) ? slot : (cell && cell.n >= 3) ? cell : st.hour[t.hour];
   if (!ref || ref.p50 == null) return null;
   return {
-    dow: t.dow, hour: t.hour, ref,
-    exact: ref === cell,
+    t, ref,
+    kind: ref === slot ? 'slot' : ref === cell ? 'hour' : 'pooled',
     diff: ref.p50 > 0 ? (c.now - ref.p50) / ref.p50 : null,
   };
 }
@@ -888,51 +1044,94 @@ function nowVsTypical(c, st) {
 function getWindow() {
   try {
     const raw = JSON.parse(localStorage.getItem(WINDOW_KEY) || 'null');
-    if (raw && Number.isInteger(raw.from) && Number.isInteger(raw.to) &&
-        raw.from >= 0 && raw.to <= 23 && raw.from <= raw.to) return raw;
+    if (raw && Number.isInteger(raw.from) && Number.isInteger(raw.to) && raw.from >= 0 && raw.from <= 23) {
+      // older versions stored an inclusive `to`; a same-hour window means "that hour"
+      const to = Math.min(24, raw.to === raw.from ? raw.to + 1 : raw.to);
+      if (raw.from < to) return { from: raw.from, to };
+    }
   } catch (e) { /* ignore */ }
   return { ...ACTIVE_DEFAULT };
 }
 function setWindow(w) {
   try { localStorage.setItem(WINDOW_KEY, JSON.stringify(w)); } catch (e) { /* ignore */ }
 }
-const inWindow = (h, w) => h >= w.from && h <= w.to;
+function getLen() {
+  try { const v = +localStorage.getItem(LEN_KEY); if (LENS.includes(v)) return v; } catch (e) { /* ignore */ }
+  return LEN_DEFAULT;
+}
+function setLen(v) { try { localStorage.setItem(LEN_KEY, String(v)); } catch (e) { /* ignore */ } }
+const inWindow = (h, w) => h >= w.from && h < w.to;
 
-// quietest trainable slot per weekday, and overall, for a given window
-function picks(st, w) {
-  const act = st.solid.filter(x => inWindow(x.h, w));
-  const perDay = [];
-  for (let d = 0; d < 7; d++) {
-    const row = act.filter(x => x.d === d);
-    perDay.push(row.length ? row.reduce((a, b) => (b.p50 < a.p50 ? b : a)) : null);
+// every session start (30-min steps) that fits inside the window, scored by the average typical
+// crowd over the whole workout — the quietest *start* isn't the quietest *session* when the
+// evening rush begins half an hour later.
+function picks(st, w, len = getLen()) {
+  const n = len / 30, cands = [];
+  for (let d = 0; d < 7; d++) for (let s = w.from * 2; s + n <= w.to * 2; s++) {
+    let sum = 0, ok = true;
+    for (let k = 0; k < n; k++) { const v = st.slotSm[d][s + k]; if (v == null) { ok = false; break; } sum += v; }
+    if (ok) cands.push({ d, s, e: s + n, v: sum / n });
   }
-  return { act, perDay, calmest: act.length ? act.reduce((a, b) => (b.p50 < a.p50 ? b : a)) : null };
+  const perDay = Array.from({ length: 7 }, (_, d) => {
+    const r = cands.filter(x => x.d === d);
+    return r.length ? r.reduce((a, b) => (b.v < a.v ? b : a)) : null;
+  });
+  const calmest = cands.length ? cands.reduce((a, b) => (b.v < a.v ? b : a)) : null;
+  const worst = cands.length ? cands.reduce((a, b) => (b.v > a.v ? b : a)) : null;
+  return { cands, perDay, calmest, worst, n };
 }
 
-// scanning forward from the newest sample, when is this club next below its own
-// quiet threshold (the 25th percentile of its in-window medians)?
+// best non-overlapping starts across the week, at most two per day so the list has variety
+function topPicks(p, k = 5) {
+  const out = [], perDay = new Map();
+  for (const x of [...p.cands].sort((a, b) => a.v - b.v)) {
+    if ((perDay.get(x.d) || 0) >= 2) continue;
+    if (out.some(y => y.d === x.d && Math.abs(y.s - x.s) < p.n)) continue;
+    out.push(x); perDay.set(x.d, (perDay.get(x.d) || 0) + 1);
+    if (out.length === k) break;
+  }
+  return out;
+}
+
+// scanning forward from the newest sample, the first session start whose average sits in the
+// quietest quarter of all the starts your window allows
 function nextQuiet(st, w) {
-  const meds = picks(st, w).act.map(x => x.p50);
-  if (meds.length < 10) return null;
-  const thr = quantile(meds, .25);
-  for (let k = 1; k <= 168; k++) {
-    const ms = state.latestMs + k * 3600e3;
-    const t = tsInfo(new Date(ms).toISOString());
-    if (!inWindow(t.hour, w)) continue;
-    const v = st.grid[t.dow][t.hour];
-    if (v == null || v > thr) continue;
-    return { ms, dow: t.dow, hour: t.hour, v, thr };
+  const p = picks(st, w);
+  if (p.cands.length < 10) return null;
+  const thr = quantile(p.cands.map(x => x.v), .25);
+  const byKey = new Map(p.cands.map(x => [x.d * 48 + x.s, x]));
+  for (let k = 0; k <= 7 * 48; k++) {
+    const ms = state.latestMs + k * 1800e3;
+    const t = tsInfo(iso(ms));
+    const x = byKey.get(t.dow * 48 + t.slot);
+    if (x && x.v <= thr) return { ms, now: k === 0, ...x, thr };
   }
   return null;
 }
 
 function dayLabel(ms) {
-  const t = tsInfo(new Date(ms).toISOString());
-  const today = tsInfo(new Date(state.latestMs).toISOString()).dateKey;
-  const tmrw  = tsInfo(new Date(state.latestMs + 864e5).toISOString()).dateKey;
+  const t = tsInfo(iso(ms));
+  const today = tsInfo(iso(state.latestMs)).dateKey;
+  const tmrw  = tsInfo(iso(state.latestMs + 864e5)).dateKey;
   if (t.dateKey === today) return 'today';
   if (t.dateKey === tmrw) return 'tomorrow';
   return DOW_LONG[t.dow];
+}
+
+// upcoming public holiday in the next 10 days, with how past holidays compared at this club
+function holidayOutlook(c, st) {
+  let next = null;
+  for (let k = 0; k <= 10 && !next; k++) {
+    const t = tsInfo(iso(state.latestMs + k * 864e5));
+    if (t.hol) next = { ...t, name: HOLIDAYS.get(t.dateKey), k };
+  }
+  if (!next) return null;
+  const ratios = st.days.filter(d => d.hol && d.n >= 40).map(d => {
+    const wd = c.samples.filter(s => !s.hol && s.dow === d.dow && s.hour >= 8 && s.hour < 22).map(s => s.n);
+    const hd = c.samples.filter(s => s.dateKey === d.key && s.hour >= 8 && s.hour < 22).map(s => s.n);
+    return wd.length && hd.length && median(wd) > 0 ? median(hd) / median(wd) : null;
+  }).filter(v => v != null);
+  return { ...next, effect: ratios.length ? median(ratios) - 1 : null, basis: ratios.length };
 }
 
 /* ================= "my club" ================= */
@@ -963,7 +1162,8 @@ function openClub(id, opts) {
   const isHome = getHome() === id;
   document.getElementById('cd-heading').textContent = isHome ? 'My club' : 'Club detail';
   document.getElementById('cd-hint').textContent =
-    `${fmtInt(st.total)} samples · ${st.days.length} day${st.days.length === 1 ? '' : 's'} of history`;
+    `${fmtInt(st.total)} samples in range · ${st.days.length} day${st.days.length === 1 ? '' : 's'} of history · holidays excluded`;
+  document.getElementById('cd-range-lbl').textContent = rangeLabel(st.range);
   document.getElementById('cd-name').textContent = c.name;
   document.getElementById('cd-addr').textContent = c.address;
   document.getElementById('cd-now').innerHTML =
@@ -975,6 +1175,7 @@ function openClub(id, opts) {
   star.onclick = () => { setHome(isHome ? null : id); openClub(id, { noScroll: true }); renderPicker(); };
 
   renderVerdict(c, st);
+  renderToday(c, st);
   renderStats(c, st);
   renderBestTimes(c, st);
 
@@ -983,7 +1184,7 @@ function openClub(id, opts) {
     if (v == null) return `<b>${DOW[d]} ${hhmm(h)}</b><div class="t2">no data yet</div>`;
     const cell = st.gridQ[d][h];
     return `<b>${DOW[d]} ${hhmm(h)}–${hhmm((h + 1) % 24)}</b>
-            <div class="t2">typically ~${people(Math.round(v))}</div>
+            <div class="t2">typically ~${people(Math.round(v))} · ${level(v, st)}</div>
             <div class="t2">middle 50%: ${Math.round(cell.p25)}–${Math.round(cell.p75)} · ${cell.n} samples</div>`;
   });
 
@@ -1015,42 +1216,158 @@ function renderVerdict(c, st) {
   const cls = pct < 12 ? 'flat' : (v.diff > 0 ? 'up' : 'down');
   const word = cls === 'flat' ? 'about as usual' : (v.diff > 0 ? `${pct}% busier than usual` : `${pct}% quieter than usual`);
   const arrow = cls === 'flat' ? '=' : (v.diff > 0 ? '▲' : '▼');
-  const verdict = cls === 'flat' ? 'A normal crowd for this slot.'
-                : v.diff > 0 ? 'Busier than this slot normally is.'
-                : 'A good time to go — below its own normal.';
+  const lv = level(c.now, st);
+  const verdict = (lv === 'quiet' || lv === 'moderate') && cls !== 'up' ? 'A good time to go.'
+                : cls === 'down' ? 'Quieter than this slot normally is.'
+                : cls === 'flat' ? 'A normal crowd for this slot.'
+                : 'Busier than this slot normally is.';
+  const slotTxt = v.kind === 'slot' ? `${DOW_LONG[v.t.dow]} ${slotLbl(v.t.slot)}–${slotLbl(v.t.slot + 1)}`
+                                    : `${DOW_LONG[v.t.dow]} at ${hhmm(v.t.hour)}`;
+  const hol = HOLIDAYS.get(v.t.dateKey);
   el.innerHTML = `
     <div class="big">${c.now}<small>inside now</small></div>
     <div>
-      <div class="say"><span class="dev-pill ${cls}">${arrow} ${word}</span> &nbsp;<b>${verdict}</b></div>
+      <div class="say"><span class="dev-pill ${cls}">${arrow} ${word}</span> ${lvlPill(c.now, st)} &nbsp;<b>${verdict}</b></div>
       <div class="expl">
-        ${DOW_LONG[v.dow]} at ${hhmm(v.hour)} normally sits around <b style="color:var(--ink)">${Math.round(v.ref.p50)}</b>,
+        ${slotTxt} normally sits around <b style="color:var(--ink)">${Math.round(v.ref.p50)}</b>,
         with the middle 50% of samples between ${Math.round(v.ref.p25)} and ${Math.round(v.ref.p75)}
-        (${v.ref.n} samples${v.exact ? '' : ', pooled across all weekdays at this hour'}).
+        (${v.ref.n} samples, ${rangeLabel(st.range)}${v.kind === 'pooled' ? ', pooled across all weekdays at this hour' : ''}).
+        Right now is ${pctPeak(c.now, st)}% of this club's busiest typical half-hour.
+        ${hol ? `<br><b style="color:var(--ink)">Today is a holiday (${esc(hol)})</b> — normal patterns don't apply.` : ''}
       </div>
       <div class="dev-scale"><span>quieter than usual</span><div class="ramp2"></div><span>busier</span></div>
     </div>`;
 }
 
+/* ---------- today so far vs a typical day of this weekday, plus a rough outlook ---------- */
+function renderToday(c, st) {
+  const el = document.getElementById('cd-today'), note = document.getElementById('cd-today-note');
+  const legend = document.getElementById('cd-today-legend');
+  const t = tsInfo(iso(state.latestMs));
+  const hol = HOLIDAYS.get(t.dateKey);
+  document.getElementById('cd-today-title').innerHTML =
+    `Today vs a typical ${DOW_LONG[t.dow]} <span class="sub">— ${hol ? `${esc(hol)} today, expect it off-pattern · ` : ''}band = middle 50% of ${DOW_LONG[t.dow]}s, ${rangeLabel(st.range)}</span>`;
+
+  const prof = st.slotQ[t.dow].map((x, s) => (x && x.n >= SLOT_MIN_N ? { s, ...x } : null)).filter(Boolean);
+  const today = c.samples.filter(s => s.dateKey === t.dateKey);
+  if (prof.length < 12) {
+    el.className = 'skeleton'; el.textContent = 'collecting…'; legend.innerHTML = ''; note.style.display = 'none'; return;
+  }
+  el.className = '';
+
+  // how is today running? median ratio of actual to typical over the last 3 hours
+  const ratios = today.filter(s => s.ms > state.latestMs - 3 * 3600e3).map(s => {
+    const x = st.slotQ[t.dow][s.slot];
+    return x && x.n >= SLOT_MIN_N && x.p50 >= 5 ? s.n / x.p50 : null;
+  }).filter(v => v != null);
+  const ratio = ratios.length >= 3 ? Math.max(.5, Math.min(2, median(ratios))) : null;
+  // outlook: the typical curve scaled by today's ratio, fading back to typical over ~4 h
+  const nowH = t.hour + t.min / 60;
+  const mid = s => s / 2 + .25;
+  const fc = ratio == null ? [] : prof.filter(p => mid(p.s) > nowH)
+    .map(p => ({ s: p.s, v: p.p50 * (1 + (ratio - 1) * Math.exp(-(mid(p.s) - nowH) / 4)) }));
+
+  const W = 900, H = 230, P = { l: 38, r: 14, t: 18, b: 26 };
+  const maxV = Math.max(1, ...prof.map(p => p.p75), ...today.map(s => s.n), ...fc.map(f => f.v));
+  const x = h => P.l + (W - P.l - P.r) * (h / 24);
+  const y = v => H - P.b - (H - P.t - P.b) * (v / maxV);
+  const path = (pts, fx, fy) => pts.map((p, i) => `${i ? 'L' : 'M'} ${fx(p).toFixed(1)} ${fy(p).toFixed(1)}`).join(' ');
+
+  let band = path(prof, p => x(mid(p.s)), p => y(p.p75));
+  for (let i = prof.length - 1; i >= 0; i--) band += ` L ${x(mid(prof[i].s)).toFixed(1)} ${y(prof[i].p25).toFixed(1)}`;
+  band += ' Z';
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block" role="img"
+    aria-label="Today's headcount against the typical range for this weekday">`;
+  for (let k = 0; k <= 3; k++) {
+    const v = maxV * k / 3;
+    svg += `<line x1="${P.l}" y1="${y(v)}" x2="${W - P.r}" y2="${y(v)}" stroke="rgba(255,255,255,.07)"/>
+            <text x="${P.l - 7}" y="${y(v) + 3.5}" font-size="10" fill="#7d8493" text-anchor="end">${Math.round(v)}</text>`;
+  }
+  // shade the hours you said you can train in
+  const w = getWindow();
+  svg += `<rect x="${x(w.from)}" y="${P.t}" width="${x(w.to) - x(w.from)}" height="${H - P.t - P.b}" fill="rgba(255,255,255,.025)"/>`;
+  for (let h = 0; h <= 24; h += 3) {
+    svg += `<text x="${x(h)}" y="${H - 8}" font-size="10" fill="#7d8493" text-anchor="${h === 0 ? 'start' : h === 24 ? 'end' : 'middle'}">${hhmm(h % 24 === 0 && h ? 24 : h).replace('24:00', '24')}</text>`;
+  }
+  svg += `<path d="${band}" fill="rgba(57,135,229,.15)"/>
+          <path d="${path(prof, p => x(mid(p.s)), p => y(p.p50))}" fill="none" stroke="${SERIES.median}" stroke-width="1.6" stroke-opacity=".85" stroke-linejoin="round"/>`;
+  if (fc.length) {
+    const lastToday = today[today.length - 1];
+    const fpts = (lastToday ? [{ h: lastToday.hour + lastToday.min / 60, v: lastToday.n }] : []).concat(fc.map(f => ({ h: mid(f.s), v: f.v })));
+    svg += `<path d="${path(fpts, p => x(p.h), p => y(p.v))}" fill="none" stroke="${SERIES.peak}" stroke-width="2" stroke-dasharray="5 5" stroke-opacity=".75"/>`;
+  }
+  if (today.length) {
+    svg += `<path d="${path(today, s => x(s.hour + s.min / 60), s => y(s.n))}" fill="none" stroke="${SERIES.peak}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = today[today.length - 1];
+    svg += `<circle cx="${x(last.hour + last.min / 60)}" cy="${y(last.n)}" r="4" fill="${SERIES.peak}" stroke="var(--surface)" stroke-width="2"/>
+            <text x="${x(last.hour + last.min / 60)}" y="${y(last.n) - 9}" font-size="11" font-weight="700" fill="#f4f6fa" text-anchor="middle">${last.n}</text>`;
+  }
+  svg += `<line x1="${x(nowH)}" y1="${P.t}" x2="${x(nowH)}" y2="${H - P.b}" stroke="rgba(255,255,255,.25)"/>
+          <text x="${x(nowH)}" y="${P.t - 5}" font-size="9.5" fill="#b7bdc9" text-anchor="middle">now</text>
+          <rect x="0" y="0" width="${W}" height="${H}" fill="transparent" class="hit"/></svg>`;
+  el.innerHTML = svg;
+
+  legend.innerHTML = `<span><i style="border-color:${SERIES.peak}"></i>today</span>
+    ${fc.length ? `<span><i style="border-color:${SERIES.peak};border-top-style:dashed"></i>rough outlook</span>` : ''}
+    <span><i style="border-color:${SERIES.median}"></i>typical ${DOW_LONG[t.dow]} (median)</span>
+    <span>lighter column = your training hours</span>`;
+
+  const hit = el.querySelector('.hit');
+  hit.onmousemove = e => {
+    const box = hit.getBoundingClientRect();
+    const hh = Math.max(0, Math.min(23.99, ((e.clientX - box.left) / box.width * W - P.l) / (W - P.l - P.r) * 24));
+    const s = Math.floor(hh * 2), typ = st.slotQ[t.dow][s];
+    const act = today.filter(p => p.slot === s);
+    const f = fc.find(p => p.s === s);
+    showTip(`<b>${slotLbl(s)}–${slotLbl(s + 1)}</b>
+      ${act.length ? `<div class="t2">today: ${act.map(p => p.n).join(', ')}</div>` : ''}
+      ${f ? `<div class="t2">outlook: ~${Math.round(f.v)}</div>` : ''}
+      ${typ && typ.n >= SLOT_MIN_N ? `<div class="t2">typical: ~${Math.round(typ.p50)} (${Math.round(typ.p25)}–${Math.round(typ.p75)})</div>` : '<div class="t2">no typical yet</div>'}`,
+      e.clientX, e.clientY);
+  };
+  hit.onmouseleave = hideTip;
+
+  if (ratio == null) { note.style.display = 'none'; return; }
+  const pct = Math.round(Math.abs(ratio - 1) * 100);
+  const how = pct < 8 ? 'running <b>about as usual</b>' : `running <b>${pct}% ${ratio > 1 ? 'busier' : 'quieter'}</b> than usual`;
+  const ahead = fc.filter(f => f.s % 2 === 0 && inWindow(f.s / 2, w)).slice(0, 4);
+  note.style.display = '';
+  note.innerHTML = `Today is ${how} for a ${DOW_LONG[t.dow]} (last 3 h).` +
+    (ahead.length ? ` Rough outlook: ${ahead.map(f => `<b>${slotLbl(f.s)}</b> ~${Math.round(f.v)}`).join(' · ')}.` : '') +
+    ` <span style="color:var(--ink-muted)">Outlook = typical curve nudged by today's deviation, fading out over a few hours.</span>`;
+}
+
 function renderStats(c, st) {
-  const busiest = st.busiest, calm = picks(st, getWindow()).calmest;
+  const w = getWindow(), len = getLen();
+  const p = picks(st, w, len);
+  const bs = st.busiestSlot, calm = p.calmest;
   const wkDelta = (st.weekdayMed != null && st.weekendMed != null && st.weekdayMed > 0)
     ? Math.round(100 * (st.weekendMed - st.weekdayMed) / st.weekdayMed) : null;
+  const sign = v => `${v > 0 ? '+' : ''}${Math.round(100 * v)}%`;
   const cards = [
-    ['Typical', Math.round(st.med), `median across all samples`],
+    calm ? ['Best session', `${DOW[calm.d]} ${slotLbl(calm.s)}`, `~${people(Math.round(calm.v))} over ${len} min`] : null,
+    bs ? ['Busiest half-hour', `${DOW[bs.d]} ${slotLbl(bs.s)}`, `~${people(Math.round(bs.v))}`] : null,
+    ['Typical', Math.round(st.med), `median, ${rangeLabel(st.range)}`],
     ['Busy end', Math.round(st.p90), `9 samples in 10 sit below this`],
-    ['Peak seen', st.max, `highest single reading`],
-    busiest ? ['Busiest slot', `${DOW[busiest.d]} ${hhmm(busiest.h)}`, `~${people(Math.round(busiest.p50))}`] : null,
-    calm ? ['Calmest slot', `${DOW[calm.d]} ${hhmm(calm.h)}`, `~${people(Math.round(calm.p50))}`] : null,
-    st.spread != null ? ['Predictability', `±${Math.round(st.spread / 2)}`, `typical swing within one slot`] : null,
+    ['Peak seen', st.max, `highest reading, ${rangeLabel(st.range)}`],
+    st.trend4 != null ? ['Trend', sign(st.trend4), `last 4 wks vs the 4 before (06–23 h)`] : null,
+    st.spread != null ? ['Predictability', `±${Math.round(st.spread / 2)}`, `typical swing within one hour`] : null,
     wkDelta != null ? ['Weekend', `${wkDelta > 0 ? '+' : ''}${wkDelta}%`, `vs a weekday, median`] : null,
   ].filter(Boolean);
   document.getElementById('cd-stats').innerHTML = cards.map(([k, v, n]) =>
     `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`).join('');
 
-  const chips = [`<span class="chip">samples: <b>${fmtInt(st.total)}</b></span>`];
+  const chips = [`<span class="chip">samples in range: <b>${fmtInt(st.total)}</b></span>`];
+  if (st.trendFirst != null && Math.abs(st.trendFirst) >= .05)
+    chips.push(`<span class="chip">since ${st.firstKey.slice(5)} (first 4 wks): <b>${sign(st.trendFirst)}</b></span>`);
+  if (st.holDays) chips.push(`<span class="chip">${st.holDays} holiday day${st.holDays === 1 ? '' : 's'} left out</span>`);
+  const ho = holidayOutlook(c, st);
+  if (ho) chips.push(`<span class="chip">heads-up: <b>${ho.k === 0 ? 'today' : ho.k === 1 ? 'tomorrow' : DOW[ho.dow] + ' ' + ho.dateKey.slice(8) + '.' + ho.dateKey.slice(5, 7)}</b> is ${esc(ho.name)}${ho.effect != null ? ` — past holidays ran <b>${sign(ho.effect)}</b> vs a normal day here` : ''}</span>`);
   if (!st.enough) chips.push(`<span class="chip">some slots are still thin — picks firm up as data lands</span>`);
-  const rank = [...state.clubs.values()].filter(x => x.now != null).sort((a, b) => b.now - a.now).findIndex(x => x.id === c.id);
-  if (rank >= 0) chips.push(`<span class="chip">busiest right now: <b>#${rank + 1}</b> of ${[...state.clubs.values()].filter(x => x.now != null).length}</span>`);
+  const live = [...state.clubs.values()].filter(x => x.now != null);
+  const rank = [...live].sort((a, b) => b.now - a.now).findIndex(x => x.id === c.id);
+  if (rank >= 0) chips.push(`<span class="chip">busiest right now: <b>#${rank + 1}</b> of ${live.length}</span>`);
   const cityClubs = [...state.clubs.values()].filter(x => x.city === c.city);
   if (cityClubs.length > 1) chips.push(`<span class="chip">${esc(c.city)}: <b>${cityClubs.length}</b> clubs tracked</span>`);
   document.getElementById('cd-chips').innerHTML = chips.join('');
@@ -1058,48 +1375,91 @@ function renderStats(c, st) {
 
 function renderBestTimes(c, st) {
   const el = document.getElementById('cd-best');
-  const w = getWindow();
-  const { perDay, calmest } = picks(st, w);
-  const todayDow = tsInfo(new Date(state.latestMs).toISOString()).dow;
+  const w = getWindow(), len = getLen();
+  const p = picks(st, w, len);
+  const { perDay, calmest, worst } = p;
+  const todayDow = tsInfo(iso(state.latestMs)).dow;
 
   el.innerHTML = perDay.map((x, d) => {
-    if (x == null) return `<div class="bt"><div class="d">${DOW[d]}</div><div class="t">—</div><div class="p">no data yet</div></div>`;
-    const isBest = calmest && x.d === calmest.d && x.h === calmest.h;
+    if (x == null) return `<div class="bt"><div class="d">${DOW[d]}</div><div class="t">—</div><div class="p">${p.n * 30 > (w.to - w.from) * 60 ? 'window too short' : 'no data yet'}</div></div>`;
+    const isBest = calmest && x.d === calmest.d && x.s === calmest.s;
     const cls = isBest ? ' best' : (d === todayDow ? ' today' : '');
     return `<div class="bt${cls}"><div class="d">${DOW[d]}${d === todayDow ? ' · today' : ''}</div>
-      <div class="t">${hhmm(x.h)}</div><div class="p">~${people(Math.round(x.p50))}</div>
+      <div class="t">${slotLbl(x.s)}</div>
+      <div class="p">until ${slotLbl(x.e)} · ~${Math.round(x.v)}</div>
+      <div style="margin-top:4px">${lvlPill(x.v, st)}</div>
       ${isBest ? '<div class="tagline">best of the week</div>' : ''}</div>`;
   }).join('');
 
   const nq = nextQuiet(st, w);
-  const busyNorm = st.busiest ? st.busiest.p50 : st.p90;
   const note = document.getElementById('cd-next');
   note.innerHTML = nq
-    ? `<b>Next quiet window:</b> ${dayLabel(nq.ms)} at <b>${hhmm(nq.hour)}</b> — typically ~${people(Math.round(nq.v))},
-       against ~${people(Math.round(busyNorm))} at this club's worst hour
-       (${DOW_LONG[st.busiest.d]} ${hhmm(st.busiest.h)}).`
-    : `Quiet-window picks need a little more history in this time range — widen the hours, or check back in a few days.`;
+    ? `<b>Next quiet session:</b> ${nq.now ? `<b>right now</b> (${slotLbl(nq.s)}–${slotLbl(nq.e)})` : `${dayLabel(nq.ms)} at <b>${slotLbl(nq.s)}</b>–${slotLbl(nq.e)}`}
+       — ~${people(Math.round(nq.v))} on average (${level(nq.v, st)}, ${pctPeak(nq.v, st)}% of peak)` +
+      (worst ? `, against ~${Math.round(worst.v)} for the worst ${len}-min session in your hours (${DOW[worst.d]} ${slotLbl(worst.s)}).` : '.')
+    : p.n * 30 > (w.to - w.from) * 60
+      ? `A ${len}-min session doesn't fit between ${hhmm(w.from)} and ${hhmm(w.to)} — widen the hours or shorten the session.`
+      : `Quiet-window picks need a little more history in this time range — widen the hours, or check back in a few days.`;
+
+  const top = topPicks(p);
+  const tl = document.getElementById('cd-top');
+  if (!top.length) { tl.innerHTML = '<div class="skeleton" style="padding:10px 0">nothing to rank yet</div>'; return; }
+  const row = (x, i, avoid) => `<div class="tp${avoid ? ' avoid' : ''}">
+      <span class="rk">${avoid ? '✕' : i + 1}</span>
+      <span class="when">${DOW_LONG[x.d]} ${slotLbl(x.s)}–${slotLbl(x.e)}${avoid ? '<small>avoid if you can</small>' : ''}</span>
+      <span class="how">~${Math.round(x.v)} ${lvlPill(x.v, st)}</span></div>`;
+  tl.innerHTML = top.map((x, i) => row(x, i, false)).join('') +
+    (worst && worst.v > 1.4 * top[0].v ? row(worst, 0, true) : '');
 }
 
 function initWindowControls() {
   const w = getWindow();
   const from = document.getElementById('win-from'), to = document.getElementById('win-to');
-  const opts = sel => Array.from({ length: 24 }, (_, h) =>
-    `<option value="${h}"${h === sel ? ' selected' : ''}>${hhmm(h)}</option>`).join('');
-  from.innerHTML = opts(w.from);
-  to.innerHTML = opts(w.to);
+  const lenSel = document.getElementById('win-len'), rangeSel = document.getElementById('range-sel');
+  from.innerHTML = Array.from({ length: 24 }, (_, h) =>
+    `<option value="${h}"${h === w.from ? ' selected' : ''}>${hhmm(h)}</option>`).join('');
+  to.innerHTML = Array.from({ length: 24 }, (_, i) => i + 1).map(h =>
+    `<option value="${h}"${h === w.to ? ' selected' : ''}>${h === 24 ? '24:00' : hhmm(h)}</option>`).join('');
+  lenSel.innerHTML = LENS.map(m => `<option value="${m}"${m === getLen() ? ' selected' : ''}>${m < 60 ? m + ' min' : (m / 60) + ' h'}</option>`).join('');
+  rangeSel.innerHTML = RANGES.map(([d, lbl]) => `<option value="${d}"${d === getRange() ? ' selected' : ''}>${lbl}</option>`).join('');
+
+  const rerender = () => {
+    if (currentClub == null) return;
+    const c = state.clubs.get(currentClub), st = clubStats(currentClub);
+    renderBestTimes(c, st); renderStats(c, st); renderToday(c, st);
+    renderBand(document.getElementById('cd-hour-band'), st, c);
+  };
   const onChange = () => {
     let f = +from.value, t = +to.value;
-    if (f > t) { if (document.activeElement === from) t = f; else f = t; from.value = f; to.value = t; }
+    if (f >= t) { if (document.activeElement === from) t = Math.min(24, f + 1); else f = Math.max(0, t - 1); from.value = f; to.value = t; }
     setWindow({ from: f, to: t });
-    if (currentClub != null) {
-      const c = state.clubs.get(currentClub);
-      renderBestTimes(c, clubStats(currentClub));
-      renderStats(c, clubStats(currentClub));
-    }
+    rerender();
   };
   from.onchange = onChange;
   to.onchange = onChange;
+
+  // one-click windows: on a 24/7 club an open window always answers "06:00", which is only
+  // useful if you're actually a 6 am person
+  const presetsEl = document.getElementById('win-presets');
+  const markPreset = () => {
+    const cur = getWindow();
+    presetsEl.querySelectorAll('.preset').forEach(b =>
+      b.classList.toggle('on', +b.dataset.f === cur.from && +b.dataset.t === cur.to));
+  };
+  presetsEl.innerHTML = PRESETS.map(([lbl, f, t]) =>
+    `<button class="preset" type="button" data-f="${f}" data-t="${t}">${lbl} <span style="color:var(--ink-muted)">${hhmm(f)}–${t === 24 ? '24:00' : hhmm(t)}</span></button>`).join('');
+  presetsEl.onclick = e => {
+    const b = e.target.closest('.preset');
+    if (!b) return;
+    from.value = b.dataset.f; to.value = b.dataset.t;
+    setWindow({ from: +b.dataset.f, to: +b.dataset.t });
+    markPreset(); rerender();
+  };
+  markPreset();
+  const origChange = onChange;
+  from.onchange = to.onchange = () => { origChange(); markPreset(); };
+  lenSel.onchange = () => { setLen(+lenSel.value); rerender(); };
+  rangeSel.onchange = () => { setRange(+rangeSel.value); if (currentClub != null) openClub(currentClub, { noScroll: true }); };
 }
 
 /* ---------- a typical day: median line + middle-50% band ---------- */
@@ -1220,7 +1580,7 @@ function renderDaily(el, st) {
     let bi = 0;
     days.forEach((d, i) => { if (Math.abs(x(i) - px) < Math.abs(x(bi) - px)) bi = i; });
     const d = days[bi];
-    showTip(`<b>${DOW[d.dow]} ${d.key}</b>
+    showTip(`<b>${DOW[d.dow]} ${d.key}</b>${d.hol ? ` · ${esc(HOLIDAYS.get(d.key))}` : ''}
       <div class="t2">peak ${d.max} · median ${Math.round(d.med)}</div>
       <div class="t2">${d.n} samples that day</div>`, e.clientX, e.clientY);
   };
@@ -1284,7 +1644,7 @@ function renderHourTable(el, st) {
 function renderDailyTable(el, st) {
   el.innerHTML = `<table class="data"><caption>One row per day of collection.</caption>
     <thead><tr><th>Date</th><th>Day</th><th>Median</th><th>Peak</th><th>Samples</th></tr></thead>
-    <tbody>${st.days.map(d => `<tr><td>${d.key}</td><td>${DOW[d.dow]}</td><td>${Math.round(d.med)}</td><td>${d.max}</td><td>${d.n}</td></tr>`).join('')}</tbody></table>`;
+    <tbody>${st.days.map(d => `<tr><td>${d.key}</td><td>${DOW[d.dow]}${d.hol ? ' · ' + esc(HOLIDAYS.get(d.key)) : ''}</td><td>${Math.round(d.med)}</td><td>${d.max}</td><td>${d.n}</td></tr>`).join('')}</tbody></table>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('.tbl-toggle');

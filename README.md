@@ -129,7 +129,9 @@ Pulse") that reads `clubs.csv` and the `samples-*.csv` files directly in the
 browser and recomputes everything on each load, so every bot commit enriches
 it with zero extra work. It shows:
 
-- a Leaflet map of all clubs (dark CARTO basemap), markers sized by current
+- a Leaflet map of all clubs (Esri Dark Gray Canvas basemap — keyless; CARTO's
+  `dark_all` started serving "API KEY REQUIRED" tiles, and the page now falls back
+  to darkened OSM tiles automatically if Esri ever fails), markers sized by current
   headcount — coordinates come from `clubs-geo.json`, which is hand-placed
   and approximate; edit it to refine positions;
 - a searchable, sortable list of all 105 clubs;
@@ -141,28 +143,46 @@ it with zero extra work. It shows:
 ### Club detail — the part that answers the actual question
 
 The club panel sits at the top of the page and is where the real analysis
-lives:
+lives. Two rules apply to every "typical" figure in it:
 
-- **Right now vs typical** — the live headcount against the median for *this*
-  weekday and hour, with the interquartile range and the sample count behind
-  it. Falls back to the all-week profile for that hour when the exact
-  weekday × hour cell has fewer than 3 samples.
-- **Your quietest slot each day**, driven by an **"I can train between X and
-  Y" control**. This matters: several clubs run 24/7, so an unconstrained
-  "quietest hour" is always the first hour of whatever window you allow —
-  a useless answer. Constrain it to the hours you'd really go (say 17:00–21:00)
-  and the picks become actionable. The window persists in `localStorage`.
-- **Next quiet window** — scans forward up to a week for the first in-window
-  hour whose median sits at or below the club's own 25th-percentile
-  in-window level.
-- **Stat strip** — typical (median), busy end (p90), peak seen, busiest and
-  calmest slots, predictability (median within-slot IQR), and weekend vs
-  weekday delta.
-- **Charts** — weekday × hour median heatmap; a pooled "typical day" line
-  with the middle-50% band shaded; seven weekday curves on a shared scale;
-  daily peak vs daily median over the whole collection period; and an
-  occupancy histogram. Every chart has a hover tooltip, and the hour and
-  day-by-day charts have "show numbers" table views.
+- **Recent data only, by default.** A **"Based on"** selector (last 4 weeks /
+  **6 weeks** (default) / 3 months / all data) picks the slice of history.
+  Crowds drift with the season — Wołoska's weekday evenings went from a
+  median of ~134 in August to ~174 in November — so pooling the summer in
+  understates today's crowds. Persists in `localStorage` (`wf.range`).
+- **Public holidays are left out** (Polish statutory holidays incl. Easter-based
+  ones, plus 24–31 Dec). They behave nothing like the weekday they land on:
+  11 Nov 2026 ran at about half a normal Wednesday. The day-by-day chart and
+  table still show them, labelled.
+
+What it shows:
+
+- **Right now vs typical** — the live headcount against the median for this
+  weekday and *half-hour* (falling back to the weekday × hour cell, then the
+  all-week hour, when data is thin), plus a crowd level — quiet / moderate /
+  busy / packed — relative to the club's own busiest typical half-hour.
+- **Today vs a typical <weekday>** — today's line over the middle-50% band of
+  that weekday, with a rough outlook for the rest of the day: the typical curve
+  scaled by how far today has run above/below normal over the last 3 hours,
+  fading back to typical over ~4 h.
+- **Plan your session** — "I can train between X and Y for N min", with presets
+  (Early, Daytime, After work, Late, Any time). Every 30-min start that fits the
+  whole workout inside the window is scored by the *average* typical crowd
+  across the session (slot medians lightly smoothed ¼–½–¼), giving the best
+  start per weekday, a ranked "best starts this week" list, the slot to avoid,
+  and the **next quiet session** (the first start from now in the quietest
+  quarter of all allowed starts). Window and length persist in `localStorage`.
+  Without a window, a 24/7 club always answers "06:00", so set your real hours.
+- **Stat strip** — best session, busiest half-hour, typical (median), busy end
+  (p90), peak seen, **trend** (06–23 h level, last 4 weeks vs the 4 before),
+  predictability and weekend delta; chips add the change since the first 4
+  weeks of collection and a heads-up for any public holiday in the next 10 days,
+  with how past holidays compared at this club.
+- **Charts** — weekday × hour median heatmap; last 48 hours; a pooled "typical
+  day" line with the middle-50% band; seven weekday curves on a shared scale;
+  daily peak vs median over the whole collection period; and an occupancy
+  histogram. Every chart has a hover tooltip, and the hour and day-by-day
+  charts have "show numbers" table views.
 
 **"My club"** — the ★ button pins a club to `localStorage`; the page opens
 straight to it on load. `DEFAULT_HOME_CLUB` in `index.html` is the fallback
